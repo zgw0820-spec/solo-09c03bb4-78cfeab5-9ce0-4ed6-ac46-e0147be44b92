@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网关配置硬链接留档平台</title>
+<style>
+  :root {
+    --bg: #eef1f8;
+    --card: #ffffff;
+    --ink: #17203a;
+    --muted: #5d6680;
+    --border: #e2e7f2;
+    --primary: #2f54d6;
+    --primary-dark: #1f3ca8;
+    --accent: #0e9f8a;
+    --green: #15803d;
+    --green-bg: #e7f6ec;
+    --red: #b91c1c;
+    --red-bg: #fdecec;
+    --amber: #b45309;
+    --amber-bg: #fdf3e3;
+    --gray-bg: #f1f3f9;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    font-size: 14px; line-height: 1.55;
+  }
+  header.hero {
+    background: linear-gradient(120deg, #0d1736 0%, #1b3278 55%, #2749b8 100%);
+    color: #fff; padding: 26px 28px 22px;
+  }
+  .hero-inner { max-width: 1320px; margin: 0 auto; }
+  .hero h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: .5px; }
+  .hero p { margin: 0; color: #c6d2f5; font-size: 13.5px; max-width: 900px; }
+  .health-pill {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 12px;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22);
+    padding: 5px 12px; border-radius: 999px; font-size: 12.5px; color: #eaf0ff;
+    font-family: var(--mono);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.25); }
+  .dot.bad { background: #f87171; box-shadow: 0 0 0 3px rgba(248,113,113,.25); }
+  main { max-width: 1320px; margin: 22px auto 40px; padding: 0 22px; }
+  .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 20px 22px; box-shadow: 0 1px 3px rgba(20,35,80,.05); margin-bottom: 18px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+  .card h2 .count { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  label.field { display: block; margin-bottom: 13px; font-weight: 600; font-size: 13px; color: #33405f; }
+  label.field select, label.field input[type=text] {
+    width: 100%; margin-top: 6px; padding: 9px 11px; border: 1px solid #cbd3e6;
+    border-radius: 9px; font-size: 13.5px; font-family: inherit; color: var(--ink);
+    background: #fbfcff;
+  }
+  label.field select:focus, label.field input:focus { outline: 2px solid rgba(47,84,214,.25); border-color: var(--primary); }
+  .check { display: flex; gap: 9px; align-items: flex-start; font-weight: 500; font-size: 13px; color: #44506e; margin: 4px 0 14px; cursor: pointer; }
+  .check input { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--red); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  button { font-family: inherit; cursor: pointer; border-radius: 9px; font-size: 14px; font-weight: 600; padding: 10px 18px; border: 1px solid transparent; transition: transform .05s ease, background .15s; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 4px 12px rgba(47,84,214,.28); }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+  .btn-accent { background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(14,159,138,.25); }
+  .btn-accent:hover:not(:disabled) { background: #0b7d6d; }
+  .btn-ghost { background: #fff; color: var(--primary); border-color: #b9c6ee; }
+  .btn-ghost:hover:not(:disabled) { background: #f2f5ff; }
+  .btn-mini { padding: 4px 10px; font-size: 12px; border-radius: 7px; background: var(--gray-bg); color: #33405f; border-color: var(--border); }
+  .btn-mini:hover { background: #e6ebf8; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; }
+  .scenario ol { margin: 0 0 12px; padding-left: 20px; color: #33405f; }
+  .scenario li { margin-bottom: 7px; }
+  .scenario code, code.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
+  .scenario .preset-box { background: #f6f8ff; border: 1px dashed #b9c6ee; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: #3a476b; margin-bottom: 12px; }
+  .hidden { display: none !important; }
+
+  /* job panel */
+  .job-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .badge.running { background: #e8efff; color: var(--primary-dark); }
+  .badge.succeeded { background: var(--green-bg); color: var(--green); }
+  .badge.failed { background: var(--red-bg); color: var(--red); }
+  .progress-track { height: 8px; background: #e8ecf6; border-radius: 99px; overflow: hidden; margin: 6px 0 10px; }
+  .progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, #2f54d6, #5b7bff); border-radius: 99px; transition: width .3s; }
+  .progress-bar.fail { background: var(--red); }
+  #jobMessage { font-size: 13px; color: #33405f; }
+  #jobError { margin-top: 10px; background: var(--red-bg); border: 1px solid #f3c2c2; color: #7f1d1d; border-radius: 10px; padding: 10px 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+  #jobLog {
+    margin: 12px 0 0; max-height: 210px; overflow: auto; background: #0e1730; color: #cdd8f7;
+    border-radius: 10px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-all;
+  }
+
+  /* snapshot cards */
+  .snap-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .snap-card {
+    border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 16px; cursor: pointer;
+    background: #fcfdff; transition: border-color .15s, box-shadow .15s, transform .05s;
+  }
+  .snap-card:hover { border-color: #9db1ee; box-shadow: 0 6px 18px rgba(47,84,214,.10); }
+  .snap-card.active { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(47,84,214,.14); background: #f7f9ff; }
+  .snap-card .sid { font-family: var(--mono); font-size: 12.5px; color: var(--primary-dark); font-weight: 700; word-break: break-all; }
+  .snap-card .meta { font-size: 12.5px; color: var(--muted); margin: 4px 0 8px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--gray-bg); color: #3a476b; border: 1px solid var(--border); }
+  .chip.new-data { background: #eef0ff; color: var(--primary-dark); border-color: #c6d0f5; font-weight: 700; }
+  .chip.reuse { background: var(--green-bg); color: var(--green); border-color: #c4e6d0; }
+
+  /* detail */
+  .detail-head { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .detail-head h3 { margin: 0 0 4px; font-size: 18px; }
+  .detail-meta { font-size: 12.5px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0 18px; }
+  .stat { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: #fcfdff; }
+  .stat .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .stat .v { font-size: 21px; font-weight: 800; font-family: var(--mono); color: var(--ink); }
+  .stat .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+  .stat.highlight { background: linear-gradient(135deg, #2f54d6, #3f63e0); border-color: var(--primary); color: #fff; }
+  .stat.highlight .k, .stat.highlight .sub { color: #d6e0ff; }
+  .stat.highlight .v { color: #fff; }
+  .table-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .filter-btn { padding: 6px 12px; font-size: 12.5px; border-radius: 999px; background: #fff; border: 1px solid var(--border); color: #44506e; font-weight: 600; }
+  .filter-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .search-input { margin-left: auto; padding: 7px 11px; border: 1px solid #cbd3e6; border-radius: 9px; font-size: 13px; min-width: 200px; font-family: inherit; }
+  .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 12px; max-height: 560px; }
+  table.files { width: 100%; border-collapse: collapse; font-size: 12.8px; min-width: 980px; }
+  table.files th {
+    position: sticky; top: 0; background: #f3f5fb; text-align: left; padding: 9px 10px;
+    font-size: 12px; color: #4a5675; border-bottom: 1px solid var(--border); z-index: 2; white-space: nowrap;
+  }
+  table.files td { padding: 7px 10px; border-bottom: 1px solid #eef1f8; vertical-align: middle; }
+  table.files tr:hover td { background: #f8faff; }
+  table.files td.path { font-family: var(--mono); font-size: 12.3px; word-break: break-all; min-width: 220px; }
+  .ino { font-family: var(--mono); font-weight: 700; color: #27408b; }
+  .dev { color: #97a0b8; font-size: 11px; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .tag.reuse { background: var(--green-bg); color: var(--green); }
+  .tag.new { background: var(--gray-bg); color: #55607e; }
+  .tag.fallback { background: var(--amber-bg); color: var(--amber); }
+  .tag.gid { font-family: var(--mono); }
+  .trunc { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+  details.raw { margin-top: 14px; }
+  details.raw summary { cursor: pointer; font-weight: 600; color: #33405f; }
+  pre.manifest { background: #0e1730; color: #cdd8f7; border-radius: 10px; padding: 14px; max-height: 420px; overflow: auto; font-size: 12px; }
+  .skipped-box { margin-top: 14px; background: var(--amber-bg); border: 1px solid #f0d9b5; border-radius: 10px; padding: 10px 14px; font-size: 12.8px; color: #7c4a0e; }
+  .skipped-box ul { margin: 6px 0 0; padding-left: 20px; font-family: var(--mono); font-size: 12px; }
+  footer { text-align: center; color: #8a93ab; font-size: 12px; padding: 10px 0 30px; }
+  #toast {
+    position: fixed; right: 22px; bottom: 22px; background: #17203a; color: #fff;
+    padding: 12px 18px; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    opacity: 0; transform: translateY(10px); transition: all .25s; pointer-events: none; max-width: 420px; z-index: 50;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+  #toast.error { background: var(--red); }
+  .empty { color: var(--muted); font-size: 13px; padding: 18px; text-align: center; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <h1>网关配置留档平台</h1>
+    <p>每次网关配置上线前，对已封版源目录生成可独立读取的目录快照。快照保持源目录的硬链接分组，
+       并按「内容 SHA-256 + 权限位」最大化复用旧快照 inode —— 路径改过也能复用；写入失败则不发布。</p>
+    <div class="health-pill"><span class="dot" id="healthDot"></span><span id="healthText">正在连接服务…</span></div>
+  </div>
+</header>
+
+<main>
+  <section class="grid-2">
+    <div class="card">
+      <h2>① 生成新快照</h2>
+      <form id="archiveForm">
+        <label class="field">已封版源目录
+          <select id="sourceSel"></select>
+        </label>
+        <label class="field">可供复用的旧快照
+          <select id="oldSel"></select>
+        </label>
+        <label class="field">快照标签（可选）
+          <input type="text" id="labelInput" maxlength="120" placeholder="例如 split-demo-v2">
+        </label>
+        <label class="check">
+          <input type="checkbox" id="injectChk">
+          <span>故障注入：在首次写入新数据时模拟 ENOSPC，验证「写入失败 → 清理暂存 → 不发布新快照」</span>
+        </label>
+        <div class="actions">
+          <button type="submit" class="btn-primary" id="submitBtn">生成快照</button>
+          <button type="button" class="btn-ghost" id="loadDemoBtn">载入拆分样例参数</button>
+        </div>
+        <p class="hint">仅处理目录与普通文件；符号链接等其他类型会跳过并在详情中列出。构建在暂存目录完成并自检后原子发布。</p>
+      </form>
+    </div>
+
+    <div class="card scenario">
+      <h2>拆分硬链接再留档 · 样例</h2>
+      <ol>
+        <li>封版源 <code>gw-gateway-v1</code> 含两组硬链接：<code>routes/ingress.{yaml,alias.yaml}</code>（0644）与 <code>secrets/token*.yaml</code>（0600）。</li>
+        <li>基线快照 <code>baseline-v1</code> 已作为可复用旧快照。</li>
+        <li>封版源 <code>gw-gateway-v2-split</code> 把 ingress 硬链接<strong>拆成两个独立 inode</strong>，多个文件改路径/改名，<code>svc-b.yaml</code> 内容变更并新增限流文件。</li>
+        <li>用 v2-split + baseline-v1 留档：改路径且内容权限不变的文件复用旧 inode；被拆开的两份相同内容中一份复用、另一份写入新数据；变更文件写入新数据。</li>
+      </ol>
+      <div class="preset-box" id="presetInfo">样例预设加载中…</div>
+      <button type="button" class="btn-accent" id="demoRunBtn">一键运行拆分样例并生成快照</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="jobSection">
+    <h2>归档任务 <span class="count" id="jobIdText"></span></h2>
+    <div class="job-head">
+      <span class="badge running" id="jobBadge">运行中</span>
+      <span id="jobMessage">准备中…</span>
+    </div>
+    <div class="progress-track"><div class="progress-bar" id="jobBar"></div></div>
+    <div id="jobError" class="hidden"></div>
+    <pre id="jobLog"></pre>
+  </section>
+
+  <section class="card">
+    <h2>② 已发布快照 <span class="count" id="snapCount"></span></h2>
+    <div id="snapList" class="snap-list"><div class="empty">加载中…</div></div>
+  </section>
+
+  <section class="card hidden" id="detailSection">
+    <div class="detail-head">
+      <div>
+        <h3 id="detailTitle">快照详情</h3>
+        <div class="detail-meta" id="detailMeta"></div>
+      </div>
+      <button type="button" class="btn-mini" id="copyIdBtn">复制快照 ID</button>
+    </div>
+    <div class="stats" id="statsGrid"></div>
+
+    <div class="table-controls">
+      <button type="button" class="filter-btn active" data-filter="all">全部文件</button>
+      <button type="button" class="filter-btn" data-filter="reused">仅复用旧 inode</button>
+      <button type="button" class="filter-btn" data-filter="new">仅新建 inode</button>
+      <button type="button" class="filter-btn" data-filter="group">仅硬链接分组</button>
+      <input type="search" class="search-input" id="fileSearch" placeholder="按路径 / inode / 哈希搜索…">
+    </div>
+    <div class="table-wrap">
+      <table class="files">
+        <thead>
+          <tr>
+            <th>快照内路径</th>
+            <th>实际 inode（st_ino）</th>
+            <th>权限</th>
+            <th>大小</th>
+            <th>SHA-256</th>
+            <th>硬链接分组</th>
+            <th>复用情况</th>
+          </tr>
+        </thead>
+        <tbody id="filesBody"></tbody>
+      </table>
+    </div>
+    <div id="skippedBox" class="skipped-box hidden"></div>
+    <details class="raw">
+      <summary>查看 snapshot.json 清单</summary>
+      <pre class="manifest" id="manifestJson"></pre>
+    </details>
+  </section>
+</main>
+
+<footer>
+  网关配置硬链接留档平台 · FastAPI + Docker Compose · 快照位于数据卷 <span class="mono">/data/snapshots/&lt;id&gt;/tree</span>，可直接独立读取
+</footer>
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const state = { sources: [], snapshots: [], preset: {}, detail: null, filter: "all", search: "", pollTimer: null, activeSnap: null };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + " B";
+    const units = ["KiB", "MiB", "GiB", "TiB"];
+    let v = n / 1024, i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return v.toFixed(2) + " " + units[i];
+  }
+  function fmtTime(iso) {
+    if (!iso) return "-";
+    try { return new Date(iso).toLocaleString("zh-CN", { hour12: false }); } catch { return iso; }
+  }
+  function shortId(id) { return id && id.length > 18 ? id.slice(0, 18) + "…" : (id || "-"); }
+  function toast(msg, isError) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "show" + (isError ? " error" : "");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { t.className = ""; }, 3800);
+  }
+  async function api(path, opts) {
+    const r = await fetch(path, opts);
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* non-json */ }
+    if (!r.ok) {
+      const detail = data && (data.detail || data.message);
+      throw new Error(detail || ("HTTP " + r.status));
+    }
+    return data;
+  }
+
+  // ---------------------------------------------------------------- load
+  async function loadHealth() {
+    try {
+      const h = await api("/api/health");
+      $("healthDot").classList.remove("bad");
+      $("healthText").textContent = "服务正常 · 数据根 " + h.data_root + " · v" + h.version;
+    } catch (e) {
+      $("healthDot").classList.add("bad");
+      $("healthText").textContent = "服务连接失败：" + e.message;
+    }
+  }
+
+  function renderSourceOptions() {
+    const sel = $("sourceSel");
+    const cur = sel.value;
+    sel.innerHTML = state.sources.map((s) => {
+      const seal = s.sealed ? "🔒 已封版" : "未封版";
+      const rel = s.release && s.release.version ? " · " + esc(s.release.version) : "";
+      return `<option value="${esc(s.name)}">${esc(s.name)}（${seal}${rel}，${s.file_paths} 路径 / ${s.groups} 组）</option>`;
+    }).join("") || `<option value="">（sources/ 下暂无源目录）</option>`;
+    if (cur && state.sources.some((s) => s.name === cur)) sel.value = cur;
+  }
+
+  function renderOldOptions() {
+    const sel = $("oldSel");
+    const cur = sel.value;
+    let html = `<option value="">不使用旧快照（全新留档，全部写新 inode）</option>`;
+    html += state.snapshots.map((s) => {
+      const label = s.label ? s.label + " · " : "";
+      return `<option value="${esc(s.id)}">${label}${esc(s.source_name)} · ${esc(fmtTime(s.created_at))} · 新增 ${esc(s.stats.bytes_new_written_human || fmtBytes(s.stats.bytes_new_written))}</option>`;
+    }).join("");
+    sel.innerHTML = html;
+    if (cur && state.snapshots.some((s) => s.id === cur)) sel.value = cur;
+  }
+
+  function renderSnapList() {
+    const box = $("snapList");
+    $("snapCount").textContent = state.snapshots.length ? "共 " + state.snapshots.length + " 个" : "";
+    if (!state.snapshots.length) {
+      box.innerHTML = `<div class="empty">还没有快照。选择源目录后点击「生成快照」。</div>`;
+      return;
+    }
+    box.innerHTML = state.snapshots.map((s) => {
+      const st = s.stats || {};
+      const active = state.activeSnap === s.id ? " active" : "";
+      return `<div class="snap-card${active}" data-id="${esc(s.id)}" tabindex="0" role="button">
+        <div class="sid">${esc(s.id)}</div>
+        <div class="meta">${esc(fmtTime(s.created_at))} · 源 <b>${esc(s.source_name)}</b>${s.label ? " · 标签 " + esc(s.label) : ""}</div>
+        <div class="meta">旧快照：${s.old_snapshot_id ? esc(shortId(s.old_snapshot_id)) + (s.old_snapshot_label ? "（" + esc(s.old_snapshot_label) + "）" : "") : "无（全新留档）"}</div>
+        <div class="chip-row">
+          <span class="chip">目录 ${st.dirs}</span>
+          <span class="chip">文件路径 ${st.file_paths}</span>
+          <span class="chip">硬链接组 ${st.source_groups}</span>
+          <span class="chip reuse">复用 inode ${st.reused_inodes}</span>
+          <span class="chip">新 inode ${st.new_inodes}</span>
+          <span class="chip new-data">新增数据 ${esc(st.bytes_new_written_human || fmtBytes(st.bytes_new_written))}</span>
+        </div>
+      </div>`;
+    }).join("");
+    box.querySelectorAll(".snap-card").forEach((el) => {
+      const open = () => loadDetail(el.dataset.id);
+      el.addEventListener("click", open);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    });
+  }
+
+  async function loadAll() {
+    const [srcRes, snapRes, presetRes] = await Promise.all([
+      api("/api/sources").catch((e) => { toast("加载源目录失败：" + e.message, true); return { sources: [] }; }),
+      api("/api/snapshots").catch((e) => { toast("加载快照失败：" + e.message, true); return { snapshots: [] }; }),
+      api("/api/demo/preset").catch(() => ({})),
+    ]);
+    state.sources = srcRes.sources || [];
+    state.snapshots = snapRes.snapshots || [];
+    state.preset = presetRes || {};
+    renderSourceOptions();
+    renderOldOptions();
+    renderSnapList();
+    renderPresetInfo();
+  }
+
+  function renderPresetInfo() {
+    const p = state.preset;
+    const box = $("presetInfo");
+    if (!p || !p.source) { box.textContent = "未检测到样例预设（可运行 python scripts/init_samples.py）。"; return; }
+    box.innerHTML = `预设源：<code>${esc(p.source)}</code><br>预设旧快照：<code>${esc(shortId(p.old_snapshot))}</code><br>` +
+      (p.example_snapshot_id ? `已预生成示例：<code>${esc(shortId(p.example_snapshot_id))}</code>（下方详情可查看实际 inode）` : "示例快照尚未生成。");
+  }
+
+  function applyDemoParams(run) {
+    const p = state.preset;
+    if (!p || !p.source) { toast("样例预设不存在，请先运行初始化脚本", true); return false; }
+    if (!state.sources.some((s) => s.name === p.source)) { toast("样例源目录不存在：" + p.source, true); return false; }
+    $("sourceSel").value = p.source;
+    if (p.old_snapshot) {
+      if (!state.snapshots.some((s) => s.id === p.old_snapshot)) { toast("基线旧快照不存在：" + p.old_snapshot, true); return false; }
+      $("oldSel").value = p.old_snapshot;
+    } else {
+      $("oldSel").value = "";
+    }
+    if (!$("labelInput").value) $("labelInput").value = "split-demo-web";
+    $("injectChk").checked = false;
+    if (run) { submitArchive(); }
+    else { toast("已载入拆分样例参数，点击「生成快照」"); $("archiveForm").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- jobs
+  function setJobUI(job) {
+    const sec = $("jobSection");
+    sec.classList.remove("hidden");
+    $("jobIdText").textContent = "任务 " + job.id;
+    const badge = $("jobBadge");
+    badge.className = "badge " + job.status;
+    badge.textContent = job.status === "running" ? "运行中" : job.status === "succeeded" ? "成功" : "失败";
+    $("jobMessage").textContent = job.message || "";
+    const bar = $("jobBar");
+    bar.style.width = Math.max(2, job.percent || 0) + "%";
+    bar.classList.toggle("fail", job.status === "failed");
+    $("jobLog").textContent = (job.logs || []).map((l) => `[${l.at}] ${l.stage}  ${l.message}`).join("\n");
+    $("jobLog").scrollTop = $("jobLog").scrollHeight;
+    const errBox = $("jobError");
+    if (job.status === "failed" && job.error) {
+      errBox.classList.remove("hidden");
+      errBox.textContent = "新快照未发布，暂存目录已回滚清理。\n" + job.error;
+    } else {
+      errBox.classList.add("hidden");
+    }
+    $("submitBtn").disabled = job.status === "running" || job.status === "queued";
+    $("demoRunBtn").disabled = job.status === "running" || job.status === "queued";
+  }
+
+  function pollJob(jobId, done) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(async () => {
+      try {
+        const job = await api("/api/jobs/" + encodeURIComponent(jobId));
+        setJobUI(job);
+        if (job.status === "succeeded" || job.status === "failed") {
+          clearInterval(state.pollTimer);
+          state.pollTimer = null;
+          done(job);
+        }
+      } catch (e) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        toast("轮询任务失败：" + e.message, true);
+        done(null);
+      }
+    }, 700);
+  }
+
+  async function submitArchive() {
+    const source = $("sourceSel").value;
+    if (!source) { toast("请选择源目录", true); return; }
+    const body = {
+      source: source,
+      old_snapshot: $("oldSel").value || null,
+      label: $("labelInput").value || null,
+      inject_failure: $("injectChk").checked,
+    };
+    $("submitBtn").disabled = true;
+    try {
+      const res = await api("/api/archive", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      toast("归档任务已创建：" + res.job_id);
+      pollJob(res.job_id, async (job) => {
+        await loadAll();
+        if (job && job.status === "succeeded" && job.result) {
+          toast("快照发布成功：新增数据 " + (job.result.stats.bytes_new_written_human || fmtBytes(job.result.stats.bytes_new_written)));
+          loadDetail(job.result.id);
+        } else if (job && job.status === "failed") {
+          toast("归档失败：新快照未发布", true);
+        }
+      });
+    } catch (e) {
+      $("submitBtn").disabled = false;
+      toast("创建任务失败：" + e.message, true);
+    }
+  }
+
+  // ---------------------------------------------------------------- detail
+  async function loadDetail(id) {
+    state.activeSnap = id;
+    renderSnapList();
+    const sec = $("detailSection");
+    sec.classList.remove("hidden");
+    try {
+      const d = await api("/api/snapshots/" + encodeURIComponent(id));
+      state.detail = d;
+      renderDetail(d);
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      toast("加载快照详情失败：" + e.message, true);
+    }
+  }
+
+  function statCard(k, v, sub, highlight) {
+    return `<div class="stat${highlight ? " highlight" : ""}"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  }
+
+  function groupHue(gid) { return ((Number(gid) || 0) * 47) % 360; }
+
+  function renderDetail(d) {
+    const m = d.manifest, st = m.stats || {};
+    $("detailTitle").textContent = "快照 " + m.id;
+    const oldLine = m.old_snapshot_id
+      ? `旧快照：<button class="btn-mini" id="gotoOldBtn">${esc(m.old_snapshot_id)}</button>${m.old_snapshot_label ? "（" + esc(m.old_snapshot_label) + "）" : ""}`
+      : "旧快照：无（全新留档）";
+    $("detailMeta").innerHTML =
+      `创建于 ${esc(fmtTime(m.created_at))}${m.label ? " · 标签 " + esc(m.label) : ""}<br>` +
+      `源目录：${esc(m.source.name)} · ${esc(m.source.path)}<br>` + oldLine;
+    const gotoOld = $("gotoOldBtn");
+    if (gotoOld) gotoOld.addEventListener("click", () => loadDetail(m.old_snapshot_id));
+    $("copyIdBtn").onclick = () => { navigator.clipboard?.writeText(m.id).then(() => toast("快照 ID 已复制")); };
+
+    $("statsGrid").innerHTML =
+      statCard("新增文件数据量", st.bytes_new_written_human || fmtBytes(st.bytes_new_written),
+        `实际写入内容 ${Number(st.bytes_new_written || 0).toLocaleString()} B`, true) +
+      statCard("复用旧 inode 数据量", st.bytes_reused_human || fmtBytes(st.bytes_reused),
+        `${st.reused_inodes} 个分组直接硬链接`, false) +
+      statCard("内容总量（按分组计）", st.bytes_total_human || fmtBytes(st.bytes_content_total),
+        `${st.source_groups} 个内容分组`, false) +
+      statCard("目录数", st.dirs, "权限/时间一并保留", false) +
+      statCard("普通文件路径", st.file_paths, `额外硬链接入口 ${st.hardlink_path_extra} 个`, false) +
+      statCard("硬链接分组（源→快照）", `${st.source_groups} → ${st.snapshot_groups}`, "分组结构一致", false) +
+      statCard("复用 / 新建 inode", `${st.reused_inodes} / ${st.new_inodes}`, "按 (SHA-256, 权限) 1:1 匹配", false) +
+      statCard("跳过的非普通条目", st.skipped_other, "符号链接/套接字等", false);
+
+    $("manifestJson").textContent = JSON.stringify(m, null, 2);
+    renderFiles();
+
+    const skipBox = $("skippedBox");
+    if (m.skipped && m.skipped.length) {
+      skipBox.classList.remove("hidden");
+      skipBox.innerHTML = `已跳过 ${m.skipped.length} 个非目录/普通文件条目（不进入快照树）：<ul>` +
+        m.skipped.map((s) => `<li>${esc(s.rel)} — ${esc(s.kind)}${s.detail ? " → " + esc(s.detail) : ""}</li>`).join("") +
+        `</ul>`;
+    } else {
+      skipBox.classList.add("hidden");
+    }
+  }
+
+  function renderFiles() {
+    if (!state.detail) return;
+    const q = state.search.trim().toLowerCase();
+    const rows = (state.detail.files || []).filter((r) => {
+      if (state.filter === "reused" && !r.reused) return false;
+      if (state.filter === "new" && (r.reused || r.fallback)) return false;
+      if (state.filter === "group" && !(r.link_count > 1)) return false;
+      if (q) {
+        const hay = [r.path, r.inode, r.mode_octal, r.sha256 || "", r.gid, r.old_inode || ""].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const body = $("filesBody");
+    if (!rows.length) { body.innerHTML = `<tr><td colspan="7" class="empty">没有符合筛选条件的文件</td></tr>`; return; }
+    body.innerHTML = rows.map((r) => {
+      const hue = groupHue(r.gid);
+      const groupTag = `<span class="tag gid" style="background:hsl(${hue} 72% 94%);color:hsl(${hue} 62% 32%)">#${r.gid}</span>` +
+        (r.link_count > 1 ? ` <span class="chip" style="padding:1px 7px">${r.link_count} 路径同 inode</span>` : "");
+      let reuseTag;
+      if (r.reused) {
+        reuseTag = `<span class="tag reuse" title="与旧快照 ${esc(r.old_snapshot_id)} 的 inode ${r.old_inode} 相同">复用旧 inode ${esc(r.old_inode)}<br><span class="dev">旧路径: ${esc((r.old_paths || []).join(", "))}</span></span>`;
+      } else if (r.fallback) {
+        reuseTag = `<span class="tag fallback" title="硬链接跨设备，已回退复制">跨设备复制</span>`;
+      } else {
+        reuseTag = `<span class="tag new">新建 inode ${esc(r.inode)}</span>`;
+      }
+      const sha = r.sha256 ? `<span class="trunc mono" title="${esc(r.sha256)}">${esc(r.sha256.slice(0, 12))}…</span>` : "-";
+      return `<tr>
+        <td class="path">${esc(r.path)}</td>
+        <td><span class="ino">${esc(r.inode)}</span><br><span class="dev">dev ${esc(r.dev)}</span></td>
+        <td class="mono">${esc(r.mode_octal)}</td>
+        <td class="mono">${fmtBytes(r.size)}<br><span class="dev">${Number(r.size).toLocaleString()} B</span></td>
+        <td>${sha}</td>
+        <td>${groupTag}</td>
+        <td>${reuseTag}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  // ---------------------------------------------------------------- events
+  $("archiveForm").addEventListener("submit", (e) => { e.preventDefault(); submitArchive(); });
+  $("loadDemoBtn").addEventListener("click", () => applyDemoParams(false));
+  $("demoRunBtn").addEventListener("click", () => applyDemoParams(true));
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.filter = btn.dataset.filter;
+      renderFiles();
+    });
+  });
+  $("fileSearch").addEventListener("input", (e) => { state.search = e.target.value; renderFiles(); });
+
+  loadHealth();
+  // 首屏加载后自动展示内置拆分示例快照的真实 inode（仅此一次，避免与后续
+  // 新生成快照的详情请求竞态）。
+  loadAll().then(() => {
+    if (state.preset.example_snapshot_id &&
+        state.snapshots.some((s) => s.id === state.preset.example_snapshot_id)) {
+      loadDetail(state.preset.example_snapshot_id);
+    }
+  });
+  setInterval(loadHealth, 15000);
+})();
+</script>
+</body>
+</html>

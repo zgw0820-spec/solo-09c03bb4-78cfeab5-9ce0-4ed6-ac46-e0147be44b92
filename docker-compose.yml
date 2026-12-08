@@ -1,0 +1,27 @@
+services:
+  archive-web:
+    build: .
+    image: gw-hardlink-archive:1.0
+    container_name: gw-archive-web
+    ports:
+      - "8080:8000"
+    environment:
+      # 容器内所有数据（源目录 / 快照 / 暂存）都在该卷下，保证硬链接不跨设备
+      ARCHIVE_DATA_ROOT: /data
+    volumes:
+      - archive-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  archive-data:
+    name: gw-archive-data
