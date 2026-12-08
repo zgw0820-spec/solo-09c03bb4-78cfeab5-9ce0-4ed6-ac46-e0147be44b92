@@ -327,9 +327,14 @@ def build_demo_samples(
     data_root: str | Path | Settings | None = None,
     *,
     build_example_snapshot: bool = True,
+    build_nearfull: bool = False,
     progress: Any = None,
 ) -> DemoResult:
-    """创建整套样例（源 + 基线快照 + 拆分示例快照 + 网页预设）。"""
+    """创建整套样例（源 + 基线快照 + 拆分示例快照 + 网页预设）。
+
+    ``build_nearfull=True`` 时额外创建“近满 inode / EMLINK 恢复”演示数据
+    （含约 3×65000 个填充硬链接，耗时约十余秒）；测试默认关闭以保持套件快速。
+    """
     settings = get_settings(data_root) if not isinstance(data_root, Settings) else data_root
     settings.ensure_layout()
     root = settings.data_root
@@ -382,6 +387,20 @@ def build_demo_samples(
         "description": "v1 的 ingress 硬链接组在 v2 中被拆成两个独立 inode，"
         "同时多个文件改路径；选择 v2-split 源与 baseline-v1 旧快照生成留档。",
     }
+
+    nearfull_info: dict[str, Any] | None = None
+    if build_nearfull:
+        # 延迟导入，避免测试只构建拆分样例时承担近满填充成本与循环导入。
+        from .nearfull_demo import build_nearfull_demo
+
+        nf = build_nearfull_demo(root, progress=lambda msg: log(f"[nearfull] {msg}"))
+        nearfull_info = nf.to_dict()
+        preset["nearfull"] = nearfull_info
+        log(
+            f"近满 inode 演示就绪：源 {nf.v2_source}，基线 {nf.baseline_snapshot_id}，"
+            f"预期新增 {nf.expected_new_bytes} B"
+        )
+
     write_demo_preset(root, preset)
     return DemoResult(
         data_root=str(root),

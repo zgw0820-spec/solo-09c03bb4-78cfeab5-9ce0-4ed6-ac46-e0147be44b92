@@ -47,6 +47,27 @@ def create_app(data_root: str | Path | Settings | None = None) -> FastAPI:
     def demo_preset() -> dict[str, Any]:
         return store.read_demo_preset(settings.data_root)
 
+    @app.post("/api/demo/nearfull/reset")
+    def reset_nearfull() -> dict[str, Any]:
+        """重建近满 inode 填充，把 EMLINK 演示名额恢复到设计值。
+
+        同步执行（FastAPI 在线程池中运行）：约 3×65000 个填充硬链接，
+        通常十余秒；网页“重置近满名额”按钮与核对脚本调用。
+        """
+        from .nearfull_demo import build_nearfull_demo
+
+        try:
+            info = build_nearfull_demo(
+                settings.data_root,
+                force_fill=True,
+                progress=lambda msg: None,
+            )
+        except Exception as exc:  # noqa: BLE001 - 回传给页面
+            raise HTTPException(
+                status_code=500, detail=f"{type(exc).__name__}: {exc}"
+            ) from exc
+        return {"ok": True, "nearfull": info.to_dict()}
+
     @app.get("/api/sources")
     def get_sources() -> dict[str, Any]:
         return {"sources": store.list_sources(settings.data_root)}

@@ -1,7 +1,7 @@
 services:
   archive-web:
     build: .
-    image: gw-hardlink-archive:1.0
+    image: gw-hardlink-archive:1.1-emlink-fix
     container_name: gw-archive-web
     ports:
       - "8080:8000"
@@ -20,7 +20,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 20s
+      # 首次启动初始化样例时会为近满演示创建约 3×65000 个填充硬链接，预留宽限。
+      start_period: 90s
 
 volumes:
   archive-data:

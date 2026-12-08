@@ -161,6 +161,14 @@
   #toast.show { opacity: 1; transform: translateY(0); }
   #toast.error { background: var(--red); }
   .empty { color: var(--muted); font-size: 13px; padding: 18px; text-align: center; }
+  .nf-card { border-color: #f0d9b5; background: linear-gradient(180deg, #fffdf7 0%, #ffffff 42%); }
+  .nf-status {
+    margin: 12px 0 0; max-height: 240px; overflow: auto; background: #0e1730; color: #cdd8f7;
+    border-radius: 10px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .nf-status:not(.hidden):empty { display: none; }
+  .tag.emlink { background: #fdecec; color: #b91c1c; border: 1px solid #f3c2c2; margin-top: 3px; }
 </style>
 </head>
 <body>
@@ -209,6 +217,26 @@
       </ol>
       <div class="preset-box" id="presetInfo">样例预设加载中…</div>
       <button type="button" class="btn-accent" id="demoRunBtn">一键运行拆分样例并生成快照</button>
+    </div>
+  </section>
+
+  <section class="card nf-card">
+    <h2>近满 inode（EMLINK）复用修复 · 专项演练 <span class="count">真实 link(2) 链接上限 · 一大一小两组</span></h2>
+    <div class="scenario">
+      <ol>
+        <li>旧基线 <code>nearfull-baseline-v1</code> 中，同一 <code>(SHA-256, 权限 0644)</code> 内容有<strong>两个互相独立的旧 inode</strong>：<code>01-big-primary</code> 已用快照树外的填充硬链接把 <code>st_nlink</code> 顶到距 Linux 链接上限 <code>65000</code> 仅余 <b>3</b> 个名额；<code>02-big-backup</code> 名额充足。另有小组旧 inode <code>03-small</code> 仅余 <b>2</b> 名额（恰好容纳 2 条路径）、紧组 <code>04-tight</code>（权限 0600）仅余 <b>1</b> 名额。</li>
+        <li>新封版源 <code>gw-gateway-nearfull</code> 含：<b>大硬链接组 8 条路径</b>（源里同一 inode）、<b>小组 2 条</b>、<b>紧组 2 条（0600）</b>，以及 RELEASE.json 与限流文件两个全新内容。</li>
+        <li>修复后的复用流程会在任务日志中完整可见：大组按顺序首选近满 <code>big-primary</code>，只链上 3 条即撞真实 <code>EMLINK</code> → <strong>撤掉本组这次已加的 3 个链接</strong> → 改试能容纳整组的 <code>big-backup</code>，8 条路径整组同指该旧 inode；小组 2 条卡边全部复用（旧 inode 的 nlink 正好达到 65000）；紧组第二条撞 EMLINK、回滚后同键再无能容纳整组的旧 inode → <strong>复制为新 inode</strong>。</li>
+        <li>完成后点击快照卡片查看详情即可核对：大组 8 行的实际 <code>inode</code> 全部等于 <code>big-backup</code> 旧 inode（且 ≠ <code>big-primary</code>）；小组两行等于 <code>small</code> 旧 inode；紧组两行是同一个新 inode；顶部蓝色卡片「新增文件数据量」为 <b>655 B</b>（紧组内容 170 + 新 RELEASE 346 + 限流 139）。</li>
+      </ol>
+      <div class="preset-box" id="nfPresetInfo">近满演示预设加载中…</div>
+      <div class="actions">
+        <button type="button" class="btn-accent" id="nfRunBtn">一键运行近满 EMLINK 演练（自动重置名额）</button>
+        <button type="button" class="btn-ghost" id="nfResetBtn">仅重置近满名额</button>
+        <button type="button" class="btn-ghost" id="nfContendBtn">并发双单争用演练</button>
+      </div>
+      <pre id="nfStatus" class="nf-status hidden"></pre>
+      <p class="hint">重复演练会消耗卡边名额；「重置」会清空并重建约 3×65000 个填充硬链接（容器内通常十余秒），把名额恢复到 3 / 2 / 1 的设计值。「并发双单争用」同时提交两个相同归档单，验证两单争用名额时同样执行回滚 → 改试 → 复制，整单不失败、不发布半成品。</p>
     </div>
   </section>
 
@@ -278,7 +306,7 @@
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const state = { sources: [], snapshots: [], preset: {}, detail: null, filter: "all", search: "", pollTimer: null, activeSnap: null };
+  const state = { sources: [], snapshots: [], preset: {}, detail: null, filter: "all", search: "", pollTimer: null, activeSnap: null, nfBusy: false };
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
@@ -394,6 +422,7 @@
     renderOldOptions();
     renderSnapList();
     renderPresetInfo();
+    renderNfPreset();
   }
 
   function renderPresetInfo() {
@@ -420,6 +449,121 @@
     if (run) { submitArchive(); }
     else { toast("已载入拆分样例参数，点击「生成快照」"); $("archiveForm").scrollIntoView({ behavior: "smooth", block: "start" }); }
     return true;
+  }
+
+  // ------------------------------------------------- nearfull EMLINK drill
+  function nfLog(msg) {
+    const box = $("nfStatus");
+    box.classList.remove("hidden");
+    const line = `[${new Date().toLocaleTimeString("zh-CN", { hour12: false })}] ${msg}`;
+    box.textContent += (box.textContent ? "\n" : "") + line;
+    box.scrollTop = box.scrollHeight;
+  }
+  function nfSetBusy(busy) {
+    state.nfBusy = busy;
+    ["nfRunBtn", "nfResetBtn", "nfContendBtn"].forEach((id) => { $(id).disabled = busy; });
+  }
+  function renderNfPreset() {
+    const p = state.preset && state.preset.nearfull;
+    const box = $("nfPresetInfo");
+    if (!box) return;
+    if (!p || !p.source) {
+      box.textContent = "未检测到近满演示数据（Docker 启动初始化会自动创建；本地可运行 python scripts/init_samples.py --nearfull）。";
+      return;
+    }
+    const oi = p.old_inodes || {}, fs = p.free_slots || {}, gp = p.group_paths || {};
+    box.innerHTML =
+      `近满新源：<code>${esc(p.source)}</code>（大组 ${esc(gp.big)} 路径 / 小组 ${esc(gp.small)} / 紧组 ${esc(gp.tight)}）<br>` +
+      `基线旧快照：<code>${esc(shortId(p.baseline_snapshot_id))}</code><br>` +
+      `旧 inode：O_B1=${esc(oi.big_primary)}（余 ${esc(fs.big_primary)} 名额）· ` +
+      `O_B2=${esc(oi.big_backup)}（充足）· O_S=${esc(oi.small)}（余 ${esc(fs.small)}）· O_T=${esc(oi.tight)}（余 ${esc(fs.tight)}）<br>` +
+      `新鲜状态预期新增数据：<b>${Number(p.expected_new_bytes || 0).toLocaleString()} B</b>`;
+  }
+  async function nfReset() {
+    nfLog("重置近满名额：重建三处填充硬链接（约十余秒）…");
+    const r = await api("/api/demo/nearfull/reset", { method: "POST" });
+    const p = r.nearfull || {};
+    nfLog(`重置完成：O_B1=${p.old_inodes && p.old_inodes.big_primary}（余 ${p.free_slots && p.free_slots.big_primary}）、` +
+      `O_S=${p.old_inodes && p.old_inodes.small}（余 ${p.free_slots && p.free_slots.small}）、` +
+      `O_T=${p.old_inodes && p.old_inodes.tight}（余 ${p.free_slots && p.free_slots.tight}）`);
+    return p;
+  }
+  async function nfSubmit(label) {
+    const p = state.preset && state.preset.nearfull;
+    if (!p || !p.source) throw new Error("近满预设不存在，请先运行初始化");
+    const res = await api("/api/archive", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: p.source, old_snapshot: p.baseline_snapshot_id, label }),
+    });
+    return res.job_id;
+  }
+  function runNearfull() {
+    if (state.nfBusy) return;
+    nfSetBusy(true);
+    (async () => {
+      try {
+        await nfReset();
+        const label = "nearfull-web-" + Date.now().toString().slice(-6);
+        const jobId = await nfSubmit(label);
+        nfLog("归档任务已创建：" + jobId + "（进度同时显示在上方任务面板）");
+        pollJob(jobId, async (job) => {
+          nfSetBusy(false);
+          await loadAll();
+          if (job && job.status === "succeeded" && job.result) {
+            nfLog(`演练成功：快照 ${job.result.id}；新增数据 ${job.result.stats.bytes_new_written} B；EMLINK 恢复 ${job.result.stats.emlink_recovered_groups || 0} 组，改配 ${job.result.stats.reuse_switched_groups || 0} 组，容量复制 ${job.result.stats.link_capacity_copy_groups || 0} 组。`);
+            toast("近满 EMLINK 演练完成：新增数据 " + (job.result.stats.bytes_new_written_human || fmtBytes(job.result.stats.bytes_new_written)));
+            loadDetail(job.result.id);
+          } else {
+            nfLog("演练任务失败，新快照未发布：" + ((job && job.error) || "未知错误"));
+            toast("近满演练失败：新快照未发布", true);
+          }
+        });
+      } catch (e) {
+        nfSetBusy(false);
+        nfLog("操作失败：" + e.message);
+        toast("近满演练失败：" + e.message, true);
+      }
+    })();
+  }
+  function runNearfullContend() {
+    if (state.nfBusy) return;
+    nfSetBusy(true);
+    (async () => {
+      try {
+        await nfReset();
+        const ts = Date.now().toString().slice(-6);
+        const ids = [];
+        for (const suffix of ["a", "b"]) {
+          const jid = await nfSubmit("nearfull-contend-" + suffix + "-" + ts);
+          ids.push(jid);
+          nfLog("并发单 " + suffix + " 已提交：" + jid);
+        }
+        const done = new Set();
+        const timer = setInterval(async () => {
+          for (const jid of ids) {
+            if (done.has(jid)) continue;
+            try {
+              const job = await api("/api/jobs/" + encodeURIComponent(jid));
+              if (job.status === "succeeded" || job.status === "failed") {
+                done.add(jid);
+                nfLog(`并发单 ${jid} -> ${job.status}${job.error ? "：" + job.error : ""}`);
+              }
+            } catch (e) { /* 下轮重试 */ }
+          }
+          if (done.size === ids.length) {
+            clearInterval(timer);
+            nfSetBusy(false);
+            await loadAll();
+            nfLog("两个并发单均已结束：点击快照列表中的 nearfull-contend-* 卡片，核对两组各自的实际 inode 与新增数据量。");
+            toast("并发争用演练结束（两单均已收尾）");
+          }
+        }, 800);
+      } catch (e) {
+        nfSetBusy(false);
+        nfLog("并发演练失败：" + e.message);
+        toast("并发演练失败：" + e.message, true);
+      }
+    })();
   }
 
   // ---------------------------------------------------------------- jobs
@@ -543,6 +687,9 @@
       statCard("普通文件路径", st.file_paths, `额外硬链接入口 ${st.hardlink_path_extra} 个`, false) +
       statCard("硬链接分组（源→快照）", `${st.source_groups} → ${st.snapshot_groups}`, "分组结构一致", false) +
       statCard("复用 / 新建 inode", `${st.reused_inodes} / ${st.new_inodes}`, "按 (SHA-256, 权限) 1:1 匹配", false) +
+      statCard("EMLINK 回滚改配", `${st.emlink_recovered_groups || 0} / ${st.reuse_switched_groups || 0}`,
+        `撞链接上限 ${st.emlink_groups || 0} 组 · 名额不足复制 ${st.link_capacity_copy_groups || 0} 组`,
+        (st.emlink_recovered_groups || 0) > 0) +
       statCard("跳过的非普通条目", st.skipped_other, "符号链接/套接字等", false);
 
     $("manifestJson").textContent = JSON.stringify(m, null, 2);
@@ -564,7 +711,7 @@
     const q = state.search.trim().toLowerCase();
     const rows = (state.detail.files || []).filter((r) => {
       if (state.filter === "reused" && !r.reused) return false;
-      if (state.filter === "new" && (r.reused || r.fallback)) return false;
+      if (state.filter === "new" && r.reused) return false;
       if (state.filter === "group" && !(r.link_count > 1)) return false;
       if (q) {
         const hay = [r.path, r.inode, r.mode_octal, r.sha256 || "", r.gid, r.old_inode || ""].join(" ").toLowerCase();
@@ -580,9 +727,14 @@
         (r.link_count > 1 ? ` <span class="chip" style="padding:1px 7px">${r.link_count} 路径同 inode</span>` : "");
       let reuseTag;
       if (r.reused) {
-        reuseTag = `<span class="tag reuse" title="与旧快照 ${esc(r.old_snapshot_id)} 的 inode ${r.old_inode} 相同">复用旧 inode ${esc(r.old_inode)}<br><span class="dev">旧路径: ${esc((r.old_paths || []).join(", "))}</span></span>`;
-      } else if (r.fallback) {
+        const switchNote = r.reuse_switched
+          ? `<br><span class="tag emlink" title="首选旧 inode 链接数达上限（EMLINK），本组已回滚本次链接并改链此 inode">EMLINK 回滚后改链${r.primary_old_inode ? `（首选 ${esc(r.primary_old_inode)}）` : ""}</span>`
+          : (r.emlink_recovered ? `<br><span class="tag emlink">EMLINK 恢复</span>` : "");
+        reuseTag = `<span class="tag reuse" title="与旧快照 ${esc(r.old_snapshot_id)} 的 inode ${r.old_inode} 相同">复用旧 inode ${esc(r.old_inode)}<br><span class="dev">旧路径: ${esc((r.old_paths || []).join(", "))}</span>${switchNote}</span>`;
+      } else if (r.fallback === "cross-device-copy") {
         reuseTag = `<span class="tag fallback" title="硬链接跨设备，已回退复制">跨设备复制</span>`;
+      } else if (r.fallback === "link-capacity-copy") {
+        reuseTag = `<span class="tag fallback" title="同 (内容,权限) 的旧 inode 都无法容纳整组路径（EMLINK/剩余名额不足）；本组已回滚部分链接后复制为新 inode">名额不足→复制新 inode ${esc(r.inode)}</span>`;
       } else {
         reuseTag = `<span class="tag new">新建 inode ${esc(r.inode)}</span>`;
       }
@@ -603,6 +755,15 @@
   $("archiveForm").addEventListener("submit", (e) => { e.preventDefault(); submitArchive(); });
   $("loadDemoBtn").addEventListener("click", () => applyDemoParams(false));
   $("demoRunBtn").addEventListener("click", () => applyDemoParams(true));
+  $("nfRunBtn").addEventListener("click", runNearfull);
+  $("nfContendBtn").addEventListener("click", runNearfullContend);
+  $("nfResetBtn").addEventListener("click", async () => {
+    if (state.nfBusy) return;
+    nfSetBusy(true);
+    try { await nfReset(); toast("近满名额已重置为设计值"); }
+    catch (e) { nfLog("重置失败：" + e.message); toast("重置近满名额失败：" + e.message, true); }
+    finally { nfSetBusy(false); }
+  });
   document.querySelectorAll(".filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));

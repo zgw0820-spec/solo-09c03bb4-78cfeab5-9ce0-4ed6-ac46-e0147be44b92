@@ -182,8 +182,12 @@ def live_file_rows(data_root: Path, manifest: dict[str, Any]) -> list[dict[str, 
                 "reused": bool((g or {}).get("reused")),
                 "old_snapshot_id": (g or {}).get("old_snapshot_id"),
                 "old_inode": (g or {}).get("old_inode"),
+                "primary_old_inode": (g or {}).get("primary_old_inode"),
                 "old_paths": (g or {}).get("old_paths", []),
                 "fallback": (g or {}).get("fallback"),
+                "reuse_switched": bool((g or {}).get("reuse_switched")),
+                "emlink_recovered": bool((g or {}).get("emlink_recovered")),
+                "reuse_events": (g or {}).get("reuse_events", []),
             }
         )
     rows.sort(key=lambda r: r["path"])
